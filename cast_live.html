@@ -268,6 +268,12 @@
   }
   .submit-bar .btn{flex:1;padding:14px;font-size:15px;border-radius:16px;}
   .submit-bar .btn-soft{flex:.55;}
+  /* 12/5 店長：お知らせの改行・画像（3枚まで） */
+  .hello-notice{white-space:pre-wrap;text-align:left;}
+  .ntc-imgs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;white-space:normal}
+  .ntc-imgs img{width:calc(33% - 4px);max-width:160px;aspect-ratio:1/1;object-fit:cover;border-radius:10px;border:1.5px solid var(--line);cursor:zoom-in;background:#fff}
+  .ntc-zoom{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:12px}
+  .ntc-zoom img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>window.SHIFT_DB_ROLE='cast';</script>
@@ -895,6 +901,17 @@ function esc(s){
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// 📷 お知らせの画像（12/5 店長）：文の中の「[画像] https://…」の行を画像にする（3枚まで）
+const NTC_IMG_RX = /^\s*\[画像\]\s*(https:\/\/\S+)\s*$/;
+function ntcSplit(s){
+  const txt = [], imgs = [];
+  String(s == null ? '' : s).split('\n').forEach(l => { const m = l.match(NTC_IMG_RX); if(m) imgs.push(m[1]); else txt.push(l); });
+  return { text: txt.join('\n').replace(/\n+$/, ''), imgs: imgs.slice(0, 3) };
+}
+function ntcImgsHtml(imgs){
+  return imgs && imgs.length ? `<div class="ntc-imgs">${imgs.map(u => `<img src="${esc(u)}" loading="lazy" alt="お知らせの画像" onclick="event.stopPropagation();ntcZoom(this.src)">`).join('')}</div>` : '';
+}
+function ntcZoom(src){ const d = document.createElement('div'); d.className = 'ntc-zoom'; d.innerHTML = `<img src="${esc(src)}">`; d.onclick = () => d.remove(); document.body.appendChild(d); }
 
 function nowIso(){ return new Date().toISOString(); }
 
@@ -2087,7 +2104,7 @@ const CastApp = (function(){
     const hn=document.getElementById('helloNotice');
     if(hn){
       if(noticeText && noticeText.trim()){
-        hn.textContent='📢 '+noticeText.trim();
+        { const sp = ntcSplit(noticeText.trim()); hn.innerHTML = esc('📢 ' + sp.text) + ntcImgsHtml(sp.imgs); }   // 12/5：改行・画像
         hn.style.display='';
       } else {
         hn.style.display='none';
@@ -3555,7 +3572,7 @@ const CastApp = (function(){
       const m = notifMeta[n.type] || notifMeta.notice;
       return `<div class="ntf-popup-item">
         <span class="ntf-popup-icon">${m.icon}</span>
-        <span class="ntf-popup-msg">${esc(n.message||'')}</span>
+        <span class="ntf-popup-msg">${esc(ntcSplit(n.message||'').text)}${ntcSplit(n.message||'').imgs.length ? ' 📷' : ''}</span>
       </div>`;
     }).join('');
 
@@ -3726,7 +3743,7 @@ async function renderNotifs(){
     el.className='notif-item'+(isRead?'':' unread');
     el.style.animationDelay=(i*0.05)+'s';
     // メッセージを1行目（見出し）と残り（明細）に分ける
-    const msg=(n.message||'').trim();
+    const sp0=ntcSplit((n.message||'').trim()), msg=sp0.text.trim(), imgsH=ntcImgsHtml(sp0.imgs);   // 12/5：画像は下に
     const nl=msg.indexOf('\n');
     const head = nl<0 ? msg : msg.slice(0,nl);
     const detail = nl<0 ? '' : msg.slice(nl+1).trim();
@@ -3735,8 +3752,8 @@ async function renderNotifs(){
       ? `<div class="notif-msg notif-acc-head" onclick="_toggleNotifAcc(this)">
            ${esc(head)} <span class="notif-acc-arrow">▶</span>
          </div>
-         <div class="notif-acc-detail">${esc(detail)}</div>`
-      : `<div class="notif-msg">${esc(head)}</div>`;
+         <div class="notif-acc-detail">${esc(detail)}${imgsH}</div>`
+      : `<div class="notif-msg">${esc(head)}${imgsH}</div>`;
     el.innerHTML=`<div class="notif-icon ${m.cls}">${m.icon}</div>
       <div class="notif-body">${bodyHtml}<div class="notif-time">${fmtNotifTime(n.createdAt)}</div></div>
       ${isRead?'':'<div class="notif-dot"></div>'}`;
