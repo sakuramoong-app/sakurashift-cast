@@ -271,7 +271,8 @@
   /* 12/5 店長：お知らせの改行・画像（3枚まで） */
   .hello-notice{white-space:pre-wrap;text-align:left;}
   .ntc-imgs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;white-space:normal}
-  .ntc-imgs img{width:calc(33% - 4px);max-width:160px;aspect-ratio:1/1;object-fit:cover;border-radius:10px;border:1.5px solid var(--line);cursor:zoom-in;background:#fff}
+  .ntc-imgs{align-items:flex-start}
+  .ntc-imgs img{width:calc(33% - 4px);max-width:200px;height:auto;max-height:240px;object-fit:contain;border-radius:10px;border:1.5px solid var(--line);cursor:zoom-in;background:#fff}   /* 全体が見える（切らない）・押すと大きく */
   .ntc-zoom{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:12px}
   .ntc-zoom img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
