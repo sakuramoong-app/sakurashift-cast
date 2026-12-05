@@ -270,9 +270,11 @@
   .submit-bar .btn-soft{flex:.55;}
   /* 12/5 店長：お知らせの改行・画像（3枚まで） */
   .hello-notice{white-space:pre-wrap;text-align:left;}
-  .ntc-imgs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;white-space:normal}
-  .ntc-imgs{align-items:flex-start}
-  .ntc-imgs img{width:calc(33% - 4px);max-width:200px;height:auto;max-height:240px;object-fit:contain;border-radius:10px;border:1.5px solid var(--line);cursor:zoom-in;background:#fff}   /* 全体が見える（切らない）・押すと大きく */
+  /* 12/5（3回目）店長：画像は目立つ枠に1枚ずつ、横いっぱいで（文字が読める大きさ）。押すと大きく */
+  .ntc-imgs{display:block;margin-top:12px;white-space:normal;background:linear-gradient(135deg,#FFE3EF,#FFF3D6);border:2.5px solid #FF9EC0;border-radius:16px;padding:10px;box-shadow:0 4px 14px rgba(255,158,192,.3)}
+  .ntc-imgs-h{font-size:13.5px;font-weight:900;color:#E0457B;margin:0 2px 8px;text-align:left}
+  .ntc-imgs img{display:block;width:100%;height:auto;border-radius:10px;border:1.5px solid #fff;cursor:zoom-in;background:#fff;margin-top:8px}
+  .ntc-imgs img:first-of-type{margin-top:0}
   .ntc-zoom{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:12px}
   .ntc-zoom img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
@@ -910,7 +912,7 @@ function ntcSplit(s){
   return { text: txt.join('\n').replace(/\n+$/, ''), imgs: imgs.slice(0, 3) };
 }
 function ntcImgsHtml(imgs){
-  return imgs && imgs.length ? `<div class="ntc-imgs">${imgs.map(u => `<img src="${esc(u)}" loading="lazy" alt="お知らせの画像" onclick="event.stopPropagation();ntcZoom(this.src)">`).join('')}</div>` : '';
+  return imgs && imgs.length ? `<div class="ntc-imgs"><div class="ntc-imgs-h">📷 お知らせの画像（押すと大きくなります）</div>${imgs.map(u => `<img src="${esc(u)}" loading="lazy" alt="お知らせの画像" onclick="event.stopPropagation();ntcZoom(this.src)">`).join('')}</div>` : '';
 }
 function ntcZoom(src){ const d = document.createElement('div'); d.className = 'ntc-zoom'; d.innerHTML = `<img src="${esc(src)}">`; d.onclick = () => d.remove(); document.body.appendChild(d); }
 
