@@ -279,6 +279,10 @@
   #helloNotice{white-space:normal;padding:6px;background:transparent}
   .ntc-acc{background:#fff;border:2px solid #FFC2D8;border-radius:13px;margin:6px 0;overflow:hidden;text-align:left}
   .ntc-acc summary{list-style:none;display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;font-weight:900;font-size:13.5px;color:#D63F78}
+  /* 12/7（2）：お知らせの枠（アコーディオンをまとめる）と、いつも見える画像の枠（別） */
+  .ntc-box{background:rgba(255,255,255,.75);border:2px solid #FFC2D8;border-radius:16px;padding:8px 8px 4px;margin-top:10px}
+  .ntc-box-h{font-size:13.5px;font-weight:900;color:#D63F78;margin:2px 4px 2px;text-align:left}
+  .ntc-pin{margin-top:4px}
   /* 12/7：重要度 ❗必読＝赤／🍵お手すきで＝みどり */
   .ntc-lvtag{display:inline-block;font-size:10.5px;font-weight:900;border-radius:99px;padding:1px 7px;margin-right:6px;vertical-align:1px;white-space:nowrap}
   .ntc-lvtag.must{background:#E53935;color:#fff}
@@ -966,9 +970,21 @@ function ntcAccHtml(it){
     : `<div class="ntc-acc-only">${ntcTitleHtml(it.title, it.lv)}</div>`}${it.top ? ntcImgsHtml(it.imgs) : ''}</div>`;
 }
 const NTC_SHOW = 3;
-function ntcHomeHtml(list){
-  return list.slice(0, NTC_SHOW).map(ntcAccHtml).join('')
-    + (list.length > NTC_SHOW ? `<button type="button" class="ntc-more" onclick="ntcOpenAll()">📋 お知らせ一覧（ぜんぶで${list.length}件）</button>` : '');
+// 12/7（2）店長：「いつも見える画像」はお知らせとは別の枠（[常時画像] の行）。前の「[画像・常時]」のお知らせの画像も、この枠に出す
+const NTC_PIN_RX = /^\s*\[常時画像\]\s*(https:\/\/\S+)\s*$/;
+function ntcParseAll(s){
+  const pinned = [], rest = [];
+  String(s == null ? '' : s).split('\n').forEach(l => { const m = l.match(NTC_PIN_RX); if(m) pinned.push(m[1]); else rest.push(l); });
+  const items = ntcParseList(rest.join('\n'));
+  items.forEach(it => { if(it.top){ it.imgs.forEach(u => { if(!pinned.includes(u)) pinned.push(u); }); it.imgs = []; it.top = false; } });
+  return { pinned: pinned.slice(0, 5), items: items.filter(it => it.title || it.text || it.imgs.length) };
+}
+function ntcPinHtml(imgs){
+  return imgs && imgs.length ? `<div class="ntc-imgs ntc-pin"><div class="ntc-imgs-h">📌 いつも見てほしい画像（押すと大きくなります）</div>${imgs.map(u => `<img src="${esc(u)}" loading="lazy" alt="お知らせの画像" onclick="event.stopPropagation();ntcZoom(this.src)">`).join('')}</div>` : '';
+}
+function ntcHomeHtml(list, pinned){
+  return ntcPinHtml(pinned) + (list.length ? `<div class="ntc-box"><div class="ntc-box-h">📢 お知らせ</div>` + list.slice(0, NTC_SHOW).map(ntcAccHtml).join('')
+    + (list.length > NTC_SHOW ? `<button type="button" class="ntc-more" onclick="ntcOpenAll()">📋 お知らせ一覧（ぜんぶで${list.length}件）</button>` : '') + `</div>` : '');
 }
 let _ntcAll = [];
 function ntcOpenAll(){
@@ -2172,7 +2188,7 @@ const CastApp = (function(){
     const hn=document.getElementById('helloNotice');
     if(hn){
       if(noticeText && noticeText.trim()){
-        { _ntcAll = ntcParseList(noticeText.trim()); hn.innerHTML = ntcHomeHtml(_ntcAll); }   // 12/7：タイトル→押すと開く（3件まで・ほかは一覧）
+        { const pa = ntcParseAll(noticeText.trim()); _ntcAll = pa.items; hn.innerHTML = ntcHomeHtml(pa.items, pa.pinned); }   // 12/7：タイトル→押すと開く（3件まで・ほかは一覧）
         hn.style.display='';
       } else {
         hn.style.display='none';
