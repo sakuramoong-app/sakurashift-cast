@@ -275,6 +275,24 @@
   .ntc-imgs-h{font-size:13.5px;font-weight:900;color:#E0457B;margin:0 2px 8px;text-align:left}
   .ntc-imgs img{display:block;width:100%;height:auto;border-radius:10px;border:1.5px solid #fff;cursor:zoom-in;background:#fff;margin-top:8px}
   .ntc-imgs img:first-of-type{margin-top:0}
+  /* 12/7 店長：全体お知らせ＝タイトルを押すと開く（3件まで・ほかは一覧）。URL は押せる */
+  #helloNotice{white-space:normal;padding:6px;background:transparent}
+  .ntc-acc{background:#fff;border:2px solid #FFC2D8;border-radius:13px;margin:6px 0;overflow:hidden;text-align:left}
+  .ntc-acc summary{list-style:none;display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;font-weight:900;font-size:13.5px;color:#D63F78}
+  .ntc-acc summary::-webkit-details-marker{display:none}
+  .ntc-acc-t{flex:1;min-width:0}
+  .ntc-acc-ar{font-size:11px;color:#E79AB8;transition:transform .2s}
+  .ntc-acc details[open] .ntc-acc-ar{transform:rotate(90deg)}
+  .ntc-acc-b{padding:0 12px 10px;border-top:1.5px dashed #FFD3E3}
+  .ntc-acc-txt{white-space:pre-wrap;font-size:13px;font-weight:600;line-height:1.7;color:var(--text);padding-top:8px;word-break:break-word}
+  .ntc-acc-only{padding:10px 12px;font-weight:900;font-size:13.5px;color:#D63F78}
+  .ntc-acc > .ntc-imgs{margin:0 8px 8px}
+  .ntc-a{color:#1D72D8;text-decoration:underline;font-weight:800;word-break:break-all}
+  .ntc-more{display:block;width:100%;margin-top:4px;padding:9px;border:2px solid #FFC2D8;border-radius:12px;background:#FFF5F9;color:#D63F78;font-weight:900;font-size:13px;font-family:inherit;cursor:pointer}
+  .ntc-all-bg{position:fixed;inset:0;z-index:9990;background:rgba(40,20,30,.45);display:flex;align-items:flex-end;justify-content:center}
+  .ntc-all{background:#FFF7FA;width:100%;max-width:520px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:12px 12px 24px}
+  .ntc-all-h{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 6px;font-size:15px;color:#D63F78}
+  .ntc-all-h button{border:1.5px solid #FFC2D8;background:#fff;border-radius:99px;padding:5px 12px;font-weight:800;font-family:inherit;cursor:pointer}
   .ntc-zoom{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:12px}
   .ntc-zoom img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
@@ -905,11 +923,43 @@ function esc(s){
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 // 📷 お知らせの画像（12/5 店長）：文の中の「[画像] https://…」の行を画像にする（3枚まで）
-const NTC_IMG_RX = /^\s*\[画像\]\s*(https:\/\/\S+)\s*$/;
+// 12/7 店長：「[画像・常時] https://…」＝いつも見える画像（閉じていても出す）。「[画像]」＝開いた中
+const NTC_IMG_RX = /^\s*\[画像(・常時)?\]\s*(https:\/\/\S+)\s*$/, NTC_HEAD_RX = /^\s*\[お知らせ\]\s?(.*)$/;
 function ntcSplit(s){
-  const txt = [], imgs = [];
-  String(s == null ? '' : s).split('\n').forEach(l => { const m = l.match(NTC_IMG_RX); if(m) imgs.push(m[1]); else txt.push(l); });
-  return { text: txt.join('\n').replace(/\n+$/, ''), imgs: imgs.slice(0, 3) };
+  const txt = [], imgs = []; let top = false;
+  String(s == null ? '' : s).split('\n').forEach(l => { const m = l.match(NTC_IMG_RX); if(m){ imgs.push(m[2]); if(m[1]) top = true; } else txt.push(l); });
+  return { text: txt.join('\n').replace(/^\n+|\n+$/g, ''), imgs: imgs.slice(0, 3), top };
+}
+// 文の中の URL を押せるリンクに（別のタブで開く）。esc してから
+function ntcLink(s){
+  return esc(s).replace(/https?:\/\/[^\s<>"']+/g, u => { const t = u.replace(/[)）。、,.!！?？]+$/, ''), rest = u.slice(t.length);
+    return `<a href="${t}" target="_blank" rel="noopener" class="ntc-a" onclick="event.stopPropagation()">${t}</a>${rest}`; });
+}
+// 📢 12/7 店長：全体お知らせ＝何件か（1件ずつ「[お知らせ] タイトル」で始まる）。前の1件だけの形は1行目をタイトルに
+function ntcParseList(s){
+  s = String(s == null ? '' : s); if(!s.trim()) return [];
+  const blocks = []; let cur = null;
+  s.split('\n').forEach(l => { const h = l.match(NTC_HEAD_RX); if(h){ cur = { title: h[1].trim(), lines: [] }; blocks.push(cur); } else { if(!cur){ cur = { title: null, lines: [] }; blocks.push(cur); } cur.lines.push(l); } });
+  return blocks.map(b => { const sp = ntcSplit(b.lines.join('\n'));
+    if(b.title === null){ const t = sp.text.split('\n'); return { title: (t[0] || '').trim(), text: t.slice(1).join('\n').trim(), imgs: sp.imgs, top: sp.top }; }
+    return { title: b.title || 'お知らせ', text: sp.text, imgs: sp.imgs, top: sp.top }; }).filter(it => it.title || it.text || it.imgs.length);
+}
+// 1件のアコーディオン：タイトルを押すと開く。いつも見える画像は、閉じていても下に出す
+function ntcAccHtml(it){
+  const inner = (it.text ? `<div class="ntc-acc-txt">${ntcLink(it.text)}</div>` : '') + (it.top ? '' : ntcImgsHtml(it.imgs));
+  return `<div class="ntc-acc">${inner ? `<details><summary><span class="ntc-acc-t">📢 ${esc(it.title || 'お知らせ')}</span><span class="ntc-acc-ar">▶</span></summary><div class="ntc-acc-b">${inner}</div></details>`
+    : `<div class="ntc-acc-only">📢 ${esc(it.title || 'お知らせ')}</div>`}${it.top ? ntcImgsHtml(it.imgs) : ''}</div>`;
+}
+const NTC_SHOW = 3;
+function ntcHomeHtml(list){
+  return list.slice(0, NTC_SHOW).map(ntcAccHtml).join('')
+    + (list.length > NTC_SHOW ? `<button type="button" class="ntc-more" onclick="ntcOpenAll()">📋 お知らせ一覧（ぜんぶで${list.length}件）</button>` : '');
+}
+let _ntcAll = [];
+function ntcOpenAll(){
+  const d = document.createElement('div'); d.className = 'ntc-all-bg';
+  d.innerHTML = `<div class="ntc-all" onclick="event.stopPropagation()"><div class="ntc-all-h"><b>📋 お知らせ一覧</b><button type="button" onclick="this.closest('.ntc-all-bg').remove()">✕ 閉じる</button></div>${_ntcAll.map(ntcAccHtml).join('')}</div>`;
+  d.onclick = () => d.remove(); document.body.appendChild(d);
 }
 function ntcImgsHtml(imgs){
   return imgs && imgs.length ? `<div class="ntc-imgs"><div class="ntc-imgs-h">📷 お知らせの画像（押すと大きくなります）</div>${imgs.map(u => `<img src="${esc(u)}" loading="lazy" alt="お知らせの画像" onclick="event.stopPropagation();ntcZoom(this.src)">`).join('')}</div>` : '';
@@ -2107,7 +2157,7 @@ const CastApp = (function(){
     const hn=document.getElementById('helloNotice');
     if(hn){
       if(noticeText && noticeText.trim()){
-        { const sp = ntcSplit(noticeText.trim()); hn.innerHTML = esc('📢 ' + sp.text) + ntcImgsHtml(sp.imgs); }   // 12/5：改行・画像
+        { _ntcAll = ntcParseList(noticeText.trim()); hn.innerHTML = ntcHomeHtml(_ntcAll); }   // 12/7：タイトル→押すと開く（3件まで・ほかは一覧）
         hn.style.display='';
       } else {
         hn.style.display='none';
@@ -3746,17 +3796,17 @@ async function renderNotifs(){
     el.className='notif-item'+(isRead?'':' unread');
     el.style.animationDelay=(i*0.05)+'s';
     // メッセージを1行目（見出し）と残り（明細）に分ける
-    const sp0=ntcSplit((n.message||'').trim()), msg=sp0.text.trim(), imgsH=ntcImgsHtml(sp0.imgs);   // 12/5：画像は下に
+    const sp0=ntcSplit((n.message||'').trim()), msg=sp0.text.trim(), imgsH=sp0.top?'':ntcImgsHtml(sp0.imgs), topH=sp0.top?ntcImgsHtml(sp0.imgs):'';   // 12/5：画像は下に／12/7：いつも見える画像は閉じていても出す
     const nl=msg.indexOf('\n');
     const head = nl<0 ? msg : msg.slice(0,nl);
     const detail = nl<0 ? '' : msg.slice(nl+1).trim();
-    const hasDetail = detail.length>0;
-    const bodyHtml = hasDetail
+    const hasDetail = detail.length>0 || (!!imgsH && n.type==='notice');
+    const bodyHtml = (hasDetail
       ? `<div class="notif-msg notif-acc-head" onclick="_toggleNotifAcc(this)">
            ${esc(head)} <span class="notif-acc-arrow">▶</span>
          </div>
-         <div class="notif-acc-detail">${esc(detail)}${imgsH}</div>`
-      : `<div class="notif-msg">${esc(head)}${imgsH}</div>`;
+         <div class="notif-acc-detail">${ntcLink(detail)}${imgsH}</div>`
+      : `<div class="notif-msg">${ntcLink(head)}${imgsH}</div>`) + topH;
     el.innerHTML=`<div class="notif-icon ${m.cls}">${m.icon}</div>
       <div class="notif-body">${bodyHtml}<div class="notif-time">${fmtNotifTime(n.createdAt)}</div></div>
       ${isRead?'':'<div class="notif-dot"></div>'}`;
