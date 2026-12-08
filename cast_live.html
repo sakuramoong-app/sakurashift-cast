@@ -980,7 +980,7 @@ function ntcParseAll(s){
   return { pinned: pinned.slice(0, 5), items: items.filter(it => it.title || it.text || it.imgs.length) };
 }
 function ntcPinHtml(imgs){
-  return imgs && imgs.length ? `<div class="ntc-imgs ntc-pin"><div class="ntc-imgs-h">📌 いつも見てほしい画像（押すと大きくなります）</div>${imgs.map(u => `<img src="${esc(u)}" loading="lazy" alt="お知らせの画像" onclick="event.stopPropagation();ntcZoom(this.src)">`).join('')}</div>` : '';
+  return imgs && imgs.length ? `<div class="ntc-imgs ntc-pin"><div class="ntc-imgs-h">📌 お知らせ画像（押すと大きくなります）</div>${imgs.map(u => `<img src="${esc(u)}" loading="lazy" alt="お知らせの画像" onclick="event.stopPropagation();ntcZoom(this.src)">`).join('')}</div>` : '';
 }
 function ntcHomeHtml(list, pinned){
   return ntcPinHtml(pinned) + (list.length ? `<div class="ntc-box"><div class="ntc-box-h">📢 お知らせ</div>` + list.slice(0, NTC_SHOW).map(ntcAccHtml).join('')
