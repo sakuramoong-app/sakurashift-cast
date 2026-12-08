@@ -110,6 +110,21 @@
   .tp-b{border:1px solid var(--line);background:#fff;border-radius:8px;min-width:40px;height:40px;font-size:16px;}
   .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#4A5560;color:#fff;border-radius:999px;padding:8px 16px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;}
   .toast.show{opacity:.92;}
+  /* 💴 見込みの精算表（いつもの精算表の画像と同じ形） */
+  .ds{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 12px rgba(95,208,160,.14);margin-bottom:12px;}
+  .ds-h{background:linear-gradient(90deg,#ff9fb8,#e5638c);color:#fff;padding:10px 16px;position:relative;font-size:13px;font-weight:700;}
+  .ds-h b{display:block;font-size:20px;}
+  .ds-tag{position:absolute;right:12px;top:12px;background:#fff;color:#e5638c;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;}
+  .ds-b{padding:8px 16px 14px;}
+  .ds-r{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:7px 0;font-size:14.5px;color:#5C4B4F;}
+  .ds-r b{white-space:nowrap;font-size:15px;}
+  .ds-r.off{color:#B9A9AD;}
+  .ds-sub{font-size:12px;color:#8a7f99;margin-top:1px;}
+  .ds-line{border-top:2px dashed #F1C9D5;margin:6px 0;}
+  .ds-note{background:#FFF8DD;border-radius:10px;padding:8px 10px;font-size:12.5px;margin-top:8px;line-height:1.6;}
+  .ms-in{width:100%;font-size:16px;font-family:inherit;border:1.5px solid var(--lavender);border-radius:10px;padding:10px;}
+  .ms-hit{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;font-size:13px;}
+  .ms-hit mark{background:#FFF07A;}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>window.SHIFT_DB_ROLE='cast';</script>
@@ -140,9 +155,10 @@ const sb = ShiftDB.client;
 const nowJ = new Date(Date.now() + 9 * 3600e3 - 6 * 3600e3);
 const TODAY = ymd(nowJ.getUTCFullYear(), nowJ.getUTCMonth() + 1, nowJ.getUTCDate());
 let Y = nowJ.getUTCFullYear(), M = nowJ.getUTCMonth() + 1;
-let seg = "res", sel = TODAY, NAME = "";
+let seg = "pay", sel = TODAY, NAME = "";
 const D = { res: [], settles: {}, memos: {}, weeks: {}, back: null, hist: {}, histOpen: {}, imgs: {} };
-try{ seg = localStorage.getItem("kbCastSeg") || "res"; }catch(e){}
+try{ seg = localStorage.getItem("kbCastSeg") || "pay"; }catch(e){}
+if(seg === "res") seg = "pay";   // 2026/12/9：「報酬」と「予約」は1つのタブ（💴 報酬・予約）に
 
 const daysIn = (y, m) => new Date(y, m, 0).getDate();
 const dowOf = s => new Date(s + "T12:00:00Z").getUTCDay();
@@ -199,8 +215,12 @@ function calHtml(){
   for(let d = 1; d <= daysIn(Y, M); d++){
     const s = ymd(Y, M, d); let chips = "";
     if(seg === "shift"){ const x = shiftOf(s); if(x) chips = `<span class="chip shift ${x.ok ? "" : "tent"}">${hrs(x.start)}-${hrs(x.end)}</span>`; }
-    if(seg === "pay"){ const st = D.settles[s]; if(st) chips = `<span class="chip pay">${(st.take_home / 1000).toFixed(1)}千</span>`; else if(s >= APP_START && resOf(s).some(r => !OFF[r.status])) chips = `<span class="chip pay wait">まだ</span>`; }
-    if(seg === "res"){ const rs = resOf(s).filter(r => !OFF[r.status]); if(rs.length) chips = `<span class="chip res">${rs.length}件</span>`; if(resOf(s).some(r => D.memos[r.id])) chips += `<span class="chip memo">📝</span>`; }
+    if(seg === "pay"){
+      const st = D.settles[s], rs = resOf(s).filter(r => !OFF[r.status]);
+      if(rs.length) chips += `<span class="chip res">${rs.length}件</span>`;
+      if(st) chips += `<span class="chip pay">${(st.take_home / 1000).toFixed(1)}千</span>`; else if(s >= APP_START && rs.length) chips += `<span class="chip pay wait">見込み</span>`;
+      if(resOf(s).some(r => D.memos[r.id])) chips += `<span class="chip memo">📝</span>`;
+    }
     h += `<button class="day ${s === TODAY ? "today" : ""} ${s === sel ? "sel" : ""}" onclick="tap('${s}')"><span class="n">${d}</span>${chips}</button>`;
   }
   return `<div class="month-nav"><button onclick="mv(-1)">‹</button>${Y}年 ${M}月<button onclick="mv(1)">›</button></div><div class="card" style="padding:8px"><div class="cal">${h}</div></div>`;
@@ -220,7 +240,8 @@ function payDetail(s){
   if(!st){
     const has = resOf(s).some(r => !OFF[r.status]);
     if(has && s < APP_START) return `<div class="card detail"><h3>💴 ${md(s)}の精算</h3><div class="muted">この日の精算は、アプリが始まる前なので LINE で送っています（LINE を見てください）</div></div>`;
-    return `<div class="card detail"><h3>💴 ${md(s)}の精算 ${has ? `<span class="badge wait">まだ</span>` : ""}</h3><div class="muted">${has ? "お店が精算を確定すると、ここに明細が出ます" : "この日の精算はありません"}</div></div>`;
+    if(has || shiftOf(s)) return draftSheet(s);
+    return `<div class="card detail"><h3>💴 ${md(s)}の精算</h3><div class="muted">この日の精算はありません</div></div>`;
   }
   const lines = (st.lines || []).map(l => { const big = /^本日のお給料|^投函額/.test(l); return l === "" ? `<div style="height:6px"></div>` : `<div class="line ${big ? "big" : ""}">${esc(l)}</div>`; }).join("");
   const at = new Date(new Date(st.shared_at).getTime() + 9 * 3600e3);
@@ -231,6 +252,34 @@ function payDetail(s){
     ${(st.live || st.state) === "unsettled" ? `<div class="muted" style="margin-bottom:6px">この日はまだ精算していません（未精算として残っています）</div>` : ""}
     ${im && im !== "err" ? `<img src="${im}" alt="精算明細" style="width:100%;border-radius:10px;border:1px solid var(--line)">` : st.img_path && im !== "err" ? `<div class="hint">画像を読みこみ中…</div>` : lines}
     <div class="muted" style="margin-top:6px">確定：${at.getUTCMonth() + 1}/${at.getUTCDate()} ${at.getUTCHours()}:${pad(at.getUTCMinutes())}</div></div>`;
+}
+/* 💴 見込みの精算表（2026/12/9 キャストの意見：いつもの精算表の形で、予約が入るたびに行がふえる）
+   ・報酬は予約ごとのバック（お店の記録簿と同じ：手で直した報酬があればそれ、なければ コース＋延長＋OP）
+   ・雑費・交通費バック・お給料・投函額は、お店の確定を待つ（ここでは計算しない＝まちがった金額を出さない） */
+const offTxt = r => OFF[r.status] || "";
+const courseTxt = r => `${r.course || ""}${/^\d+$/.test(r.course || "") ? "分" : ""}${r.ext ? " 延長" + r.ext : ""}`;
+// お客さまからもらうお金（現金だけ。カードはお店で決済するので、キャストはもらわない）
+const cashOf = r => r.payment === "card" || r.payment === "card_paid" ? 0 : Math.max(0, (Number(r.total) || 0) - (Number(r.card_total) || 0));
+function payTxt(r){
+  const t = Number(r.total) || 0, cd = Number(r.card_total) || 0;
+  if(r.payment === "card" || r.payment === "card_paid") return `カード ${yen(t)}（お店で決済・もらわない）`;
+  if(cd > 0) return `現金 ${yen(t - cd)} ＋ カード ${yen(cd)}`;
+  return `現金 ${yen(t)}`;
+}
+function draftSheet(s){
+  const rs = resOf(s).slice().sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
+  const live = rs.filter(r => !OFF[r.status]);
+  const noBack = live.some(r => r.back == null);   // SQL 1022 の前
+  const back = live.reduce((a, r) => a + (Number(r.back) || 0), 0), cash = live.reduce((a, r) => a + cashOf(r), 0);
+  const rows = rs.map(r => `<div class="ds-r ${offTxt(r) ? "off" : ""}"><div class="ds-l">${hmJ(r.start_at)} ${esc(r.store)} ${esc(courseTxt(r))}${offTxt(r) ? "" : `<div class="ds-sub">お客さまから：${esc(payTxt(r))}</div>`}</div>
+      <b>${offTxt(r) || (r.back == null ? "—" : yen(r.back))}</b></div>`).join("");
+  return `<div class="ds"><div class="ds-h"><div>精算　${md(s)}</div><b>${esc(NAME)}さん</b><span class="ds-tag">見込み</span></div>
+    <div class="ds-b">${rows || `<div class="muted" style="padding:6px 0">まだ予約はありません（予約が入ると、ここに行がふえます）</div>`}
+      <div class="ds-line"></div>
+      <div class="ds-r"><div class="ds-l"><b>報酬（OPこみ）</b></div><b>${noBack ? "—" : yen(back)}</b></div>
+      <div class="ds-r"><div class="ds-l"><b>お客さまからの現金</b></div><b>${yen(cash)}</b></div>
+      <div class="ds-note">🕒 まだお店が精算を確定していません。<br>雑費・交通費バック・本日のお給料・投函額は、<b>お店が確定すると</b>ここに出ます。</div>
+    </div></div>`;
 }
 // 精算の画像（本人のフォルダだけ読める置き場から）
 async function loadImg(path){
@@ -266,7 +315,8 @@ function resCard(r){
     <div class="kv"><span>バック有OP</span><span>${bk || "なし"}</span></div>
     <div class="kv"><span>バック無OP</span><span>${nb || "なし"}</span></div>
     ${r.cast_note ? `<div class="kv"><span>特記事項</span><span style="white-space:pre-wrap">${esc(r.cast_note)}</span></div>` : ""}
-    <div class="kv"><span>お支払い</span><span>${r.payment === "cash" ? "料金総額 " + yen(r.total) + "（最初にいただく）" : PAY[r.payment] || ""}</span></div>
+    <div class="kv"><span>お支払い</span><span>${r.payment === "cash" && !(Number(r.card_total) > 0) ? "料金総額 " + yen(r.total) + "（最初にいただく）" : r.payment ? esc(payTxt(r)) : ""}</span></div>
+    ${off || r.back == null ? "" : `<div class="kv"><span>報酬</span><span><b>${yen(r.back)}</b>（OPこみ）</span></div>`}
     ${r.history ? `<button class="btn sky full" style="margin-top:8px" onclick="toggleHist('${k}')">${hOpen ? "▲ とじる" : "📖 このお客さんとの前の利用・メモを見る"}</button>
       ${hOpen ? `<div class="hist">${!H ? "読みこみ中…" : histHtml(H)}</div>` : ""}` : ""}
     ${off ? "" : `<div class="memo-box"><div style="font-size:13px;font-weight:700">📝 お客さんメモ <span class="muted">（お店にも届きます・ほかのキャストには見えません）</span></div>
@@ -486,9 +536,46 @@ function backHtml(){
   return h;
 }
 
+/* ---------- 🔍 お客さんメモをさがす（2026/12/9 キャストの意見：LINE に送っていたのは、さがせるから） ----------
+   自分が書いたメモだけ（SQL 1022 cast_memo_search）。あだ名・項目・そのほか・お客さんの名前から */
+let MS = { q: "", list: null, busy: false, err: "" };
+function openSearch(){ paintSearch(); document.body.style.overflow = "hidden"; setTimeout(() => { const i = $("ms-q"); if(i) i.focus(); }, 50); }
+function closeSearch(){ const el = $("searchSheet"); if(el) el.remove(); document.body.style.overflow = ""; }
+const hl = (t, q) => { const s = esc(t); if(!q) return s; const k = esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return s.replace(new RegExp(k, "gi"), m => `<mark>${m}</mark>`); };
+function paintSearch(){
+  let el = $("searchSheet"); if(!el){ el = document.createElement("div"); el.id = "searchSheet"; el.className = "sheet"; el.style.zIndex = 11; document.body.appendChild(el); }
+  const L = MS.list;
+  el.innerHTML = `<div class="sh-head"><button class="sh-x" onclick="closeSearch()">✕</button><div><b>🔍 お客さんメモをさがす</b><div class="muted">あなたが書いたメモだけ（ほかの人には見えません）</div></div></div>
+    <div class="sh-body">
+      <form onsubmit="event.preventDefault();doSearch()" style="display:flex;gap:6px"><input class="ms-in" id="ms-q" type="search" value="${esc(MS.q)}" maxlength="40" placeholder="例：あだ名・メガネ・歯医者・お客さんの名前"><button class="btn pink" type="submit" style="flex:0 0 auto">さがす</button></form>
+      <div class="muted" style="margin-top:6px">あだ名・項目（年齢・見た目など）・そのほか・お客さんの名前から、新しい順に50件まで</div>
+      ${MS.busy ? `<div class="hint">さがしています…</div>` : MS.err ? `<div class="err" style="margin-top:8px">${esc(MS.err)}</div>`
+        : L == null ? "" : !L.length ? `<div class="hint">見つかりませんでした</div>`
+        : `<div class="muted" style="margin-top:8px">${L.length}件</div>` + L.map(x => {
+            const f = (x.fields || []).filter(y => String(y.value || "").trim());
+            return `<div class="ms-hit"><div><b>${esc(ymdY(x.biz_date))}</b> ${hmJ(x.start_at)}〜 ${esc(x.store || "")} ${esc(x.course || "")}${/^\d+$/.test(x.course || "") ? "分" : ""}</div>
+              <div>👤 ${hl(x.name || "お客", MS.q)} さま${x.nick ? `　🏷️「${hl(x.nick, MS.q)}」` : ""}</div>
+              <div style="white-space:pre-wrap;line-height:1.8;margin-top:2px">${f.map(y => `${ico(y.label)} <b>${esc(y.label)}</b>　${hl(y.value, MS.q)}`).join("\n")}${x.body ? (f.length ? "\n" : "") + "📝 " + hl(x.body, MS.q) : ""}</div>
+              ${(x.tags || []).length ? `<div class="shopnote">⚠ ${x.tags.map(esc).join("・")}${x.shop_note ? "：" + hl(x.shop_note, MS.q) : ""}</div>` : ""}</div>`;
+          }).join("")}
+    </div>`;
+}
+async function doSearch(){
+  const q = (($("ms-q") || {}).value || "").trim(); MS.q = q;
+  if(!q){ MS.list = null; MS.err = ""; paintSearch(); return; }
+  MS.busy = true; MS.err = ""; paintSearch();
+  try{
+    const r = await sb.rpc("cast_memo_search", { p_q: q });
+    if(r.error) throw r.error;
+    if(r.data && r.data.error) throw new Error(r.data.error === "bad_query" ? "ことばは40文字までです" : r.data.error);
+    MS.list = (r.data && r.data.list) || [];
+  }catch(e){ MS.list = null; MS.err = "さがせませんでした：" + (e.message || e); }
+  MS.busy = false; paintSearch();
+}
+
 /* ---------- 画面 ---------- */
 function render(){
-  const segs = [["shift", "📅 シフト"], ["pay", "💴 報酬"], ["res", "📖 予約"]];
+  const segs = [["shift", "📅 シフト"], ["pay", "💴 報酬・予約"]];   // 2026/12/9：報酬と予約を1つに（精算表と予約を見くらべやすく）
   const top = `<div class="seg">${segs.map(([k, l]) => `<button class="${seg === k || (seg === "back" && k === "pay") ? "on" : ""}" onclick="setSeg('${k}')">${l}</button>`).join("")}</div>`;
   if(seg === "back"){ $("view").innerHTML = top + backHtml(); return; }
   const days = Object.keys(D.weeks).length ? Array.from({ length: daysIn(Y, M) }, (_, i) => ymd(Y, M, i + 1)).filter(s => shiftOf(s)).length : 0;
@@ -496,9 +583,10 @@ function render(){
   const wait = [...new Set(D.res.filter(r => !OFF[r.status] && !D.settles[r.biz_date] && r.biz_date >= APP_START).map(r => r.biz_date))].length;
   const cnt = D.res.filter(r => !OFF[r.status]).length;
   const sum = seg === "shift" ? `<div class="sum-bar"><div>${M}月の出勤<b>${days}日</b></div></div>`
-            : seg === "pay" ? `<div class="sum-bar"><div>${M}月のお給料（確定分）<b>${yen(paid)}</b></div><div>まだの日<b>${wait}日</b></div></div>` + unsHtml()
-            : `<div class="sum-bar"><div>${M}月の予約<b>${cnt}件</b></div><div>メモを書いた<b>${Object.keys(D.memos).length}件</b></div></div>`;
-  const detail = seg === "shift" ? shiftDetail(sel) : seg === "pay" ? payDetail(sel) : resDetail(sel);
+            : `<div class="sum-bar"><div>${M}月のお給料（確定分）<b>${yen(paid)}</b></div><div>まだの日<b>${wait}日</b></div><div>予約<b>${cnt}件</b></div></div>` + unsHtml()
+              + `<button class="btn sky full" style="margin-bottom:10px" onclick="openSearch()">🔍 お客さんメモをさがす</button>`;
+  // 💴 報酬・予約：その日の精算表（確定 or 見込み）のすぐ下に、その日の予約（お客さまからもらう金額・メモ）
+  const detail = seg === "shift" ? shiftDetail(sel) : payDetail(sel) + resDetail(sel);
   const extra = seg === "pay" ? `<button class="btn soft full" style="margin-bottom:12px" onclick="openBack()">💗 わたしのバック表・条件を見る</button>` : "";
   // 書きかけのメモは、描きなおしても消えないように
   const keep = {}; document.querySelectorAll("textarea[id^=memo-]").forEach(t => { keep[t.id] = t.value; });
