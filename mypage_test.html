@@ -88,6 +88,19 @@
   .sh-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:#FFF4F8;}
   .sh-x{border:0;background:#fff;width:36px;height:36px;border-radius:50%;font-size:18px;box-shadow:0 1px 6px rgba(0,0,0,.1);flex:0 0 36px;}
   .sh-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 24px;max-width:560px;width:100%;margin:0 auto;}
+  /* 📖 予約の小窓（12/10 店長：カレンダーの日付・精算画像のボタンで開く） */
+  .pop{position:fixed;inset:0;background:rgba(60,30,45,.45);z-index:9;display:flex;align-items:flex-end;justify-content:center;}
+  .pop-box{background:#fff;width:100%;max-width:560px;max-height:86vh;border-radius:18px 18px 0 0;display:flex;flex-direction:column;box-shadow:0 -6px 24px rgba(0,0,0,.18);}
+  .pop-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:#FFF4F8;border-radius:18px 18px 0 0;}
+  .pop-head b{flex:1}
+  .pop-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px calc(16px + env(safe-area-inset-bottom));}
+  @media(min-width:600px){.pop{align-items:center}.pop-box{border-radius:18px}}
+  .imgw{position:relative}
+  .imgbtn{position:absolute;right:1.5%;transform:translateY(-50%);border:0;border-radius:999px;background:#C2185B;color:#fff;font-weight:700;font-size:12px;padding:5px 10px;box-shadow:0 2px 6px rgba(194,24,91,.35);}
+  .jbs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .jb{border:1px solid #F3B5CB;background:#FFF0F6;color:#C2185B;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;}
+  .ds-r.tapr{cursor:pointer}
+  .ds-go{color:#C2185B;font-size:12px;font-weight:700;margin-left:6px;white-space:nowrap}
   .sh-foot{padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff;max-width:560px;width:100%;margin:0 auto;}
   .sh-foot .btn{padding:14px;font-size:16px;}
   .f-l{display:block;font-weight:800;font-size:14px;margin:14px 0 4px;}
@@ -225,9 +238,41 @@ function calHtml(){
   }
   return `<div class="month-nav"><button onclick="mv(-1)">‹</button>${Y}年 ${M}月<button onclick="mv(1)">›</button></div><div class="card" style="padding:8px"><div class="cal">${h}</div></div>`;
 }
-function mv(k){ M += k; if(M < 1){ M = 12; Y--; } if(M > 12){ M = 1; Y++; } sel = ymd(Y, M, 1); if(sel.slice(0, 7) === TODAY.slice(0, 7)) sel = TODAY; loadMonth(); }
-function tap(s){ sel = s; render(); setTimeout(() => { const el = $("detail"); if(el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); }
-function setSeg(k){ seg = k; try{ localStorage.setItem("kbCastSeg", k); }catch(e){} render(); }
+function mv(k){ POP = null; M += k; if(M < 1){ M = 12; Y--; } if(M > 12){ M = 1; Y++; } sel = ymd(Y, M, 1); if(sel.slice(0, 7) === TODAY.slice(0, 7)) sel = TODAY; loadMonth(); }
+// 12/10 店長：報酬・予約では、日付をタップすると予約が小窓で開く（精算明細は今までどおり下）
+function tap(s){
+  sel = s;
+  if(seg === "pay" && resOf(s).length){ POP = { kind: "day", s }; render(); return; }
+  render(); setTimeout(() => { const el = $("detail"); if(el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+}
+/* ---------- 📖 予約の小窓（カレンダーの日付・精算画像の「▶ 予約」で開く） ---------- */
+let POP = null;   // { kind: "day", s } か { kind: "res", id }
+const resSorted = s => resOf(s).slice().sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
+function openRes(id){ if(D.res.some(r => String(r.id) === String(id))){ POP = { kind: "res", id: String(id) }; paintPop(); } }
+function openDay(s){ POP = { kind: "day", s }; paintPop(); }
+function closePop(){ POP = null; paintPop(); }
+function paintPop(){
+  let el = $("popSheet");
+  if(!POP){ if(el) el.remove(); if(!$("memoSheet") && !$("searchSheet")) document.body.style.overflow = ""; return; }
+  let title = "", body = "";
+  if(POP.kind === "res"){
+    const r = D.res.find(x => String(x.id) === POP.id); if(!r){ POP = null; return paintPop(); }
+    const n = resSorted(r.biz_date).findIndex(x => x.id === r.id) + 1;
+    title = `📖 ${md(r.biz_date)}　${n}本目の予約`;
+    body = resCard(r) + (resOf(r.biz_date).length > 1 ? `<button class="btn soft full" onclick="openDay('${r.biz_date}')">この日の予約をぜんぶ見る（${resOf(r.biz_date).length}件）</button>` : "");
+  } else {
+    const rs = resSorted(POP.s);
+    title = `📖 ${md(POP.s)}の予約 ${rs.filter(r => !OFF[r.status]).length}件`;
+    body = rs.length ? rs.map(resCard).join("") : `<div class="muted">この日の予約はありません</div>`;
+  }
+  if(!el){ el = document.createElement("div"); el.id = "popSheet"; el.className = "pop"; el.addEventListener("click", e => { if(e.target === el) closePop(); }); document.body.appendChild(el); }
+  const b0 = el.querySelector(".pop-body"), keepY = b0 && el.dataset.k === JSON.stringify(POP) ? b0.scrollTop : 0;
+  el.dataset.k = JSON.stringify(POP);
+  el.innerHTML = `<div class="pop-box" role="dialog" aria-modal="true"><div class="pop-head"><b>${esc(title)}</b><button class="sh-x" onclick="closePop()" aria-label="とじる">✕</button></div><div class="pop-body">${body}</div></div>`;
+  if(keepY) el.querySelector(".pop-body").scrollTop = keepY;
+  document.body.style.overflow = "hidden";
+}
+function setSeg(k){ POP = null; seg = k; try{ localStorage.setItem("kbCastSeg", k); }catch(e){} render(); }
 
 /* ---------- その日の中身 ---------- */
 function shiftDetail(s){
@@ -250,8 +295,18 @@ function payDetail(s){
   const im = st.img_path ? D.imgs[st.img_path] : null;
   return `<div class="card detail"><h3>💴 ${md(s)}の精算明細 <span class="badge ${SB[0]}">${SB[1]}</span></h3>
     ${(st.live || st.state) === "unsettled" ? `<div class="muted" style="margin-bottom:6px">この日はまだ精算していません（未精算として残っています）</div>` : ""}
-    ${im && im !== "err" ? `<img src="${im}" alt="精算明細" style="width:100%;border-radius:10px;border:1px solid var(--line)">` : st.img_path && im !== "err" ? `<div class="hint">画像を読みこみ中…</div>` : lines}
+    ${im && im !== "err" ? jobBtns(s, st) + `<div class="imgw"><img src="${im}" alt="精算明細" style="width:100%;border-radius:10px;border:1px solid var(--line);display:block">${imgBtns(st)}</div>` : st.img_path && im !== "err" ? `<div class="hint">画像を読みこみ中…</div>` : jobBtns(s, st) + lines}
     <div class="muted" style="margin-top:6px">確定：${at.getUTCMonth() + 1}/${at.getUTCDate()} ${at.getUTCHours()}:${pad(at.getUTCMinutes())}</div></div>`;
+}
+// 12/10 店長：精算の画像の「1本目・2本目」の横に「▶ 予約」（押すとその予約が小窓で開く）。位置は記録簿が画像と一緒に送る（SQL 1023 marks）
+const hasRes = id => D.res.some(r => String(r.id) === String(id) && !OFF[r.status]);
+const imgBtns = st => (Array.isArray(st.marks) ? st.marks : []).filter(m => hasRes(m.id) && m.t > 0 && m.t < 1)
+  .map(m => `<button class="imgbtn" style="top:${(Number(m.t) * 100).toFixed(2)}%" onclick="openRes('${esc(m.id)}')" aria-label="${esc(m.no)}本目の予約を見る">▶ 予約</button>`).join("");
+// 位置がない（前に送った精算・画像なし）ときは、画像の上にボタンを並べる
+function jobBtns(s, st){
+  if((Array.isArray(st.marks) ? st.marks : []).some(m => hasRes(m.id))) return "";
+  const rs = resSorted(s); if(!rs.some(r => !OFF[r.status])) return "";
+  return `<div class="jbs">${rs.map((r, i) => OFF[r.status] ? "" : `<button class="jb" onclick="openRes('${r.id}')">▶ ${i + 1}本目 ${hmJ(r.start_at)}</button>`).join("")}</div>`;
 }
 /* 💴 見込みの精算表（2026/12/9 キャストの意見：いつもの精算表の形で、予約が入るたびに行がふえる）
    ・報酬は予約ごとのバック（お店の記録簿と同じ：手で直した報酬があればそれ、なければ コース＋延長＋OP）
@@ -271,7 +326,7 @@ function draftSheet(s){
   const live = rs.filter(r => !OFF[r.status]);
   const noBack = live.some(r => r.back == null);   // SQL 1022 の前
   const back = live.reduce((a, r) => a + (Number(r.back) || 0), 0), cash = live.reduce((a, r) => a + cashOf(r), 0);
-  const rows = rs.map(r => `<div class="ds-r ${offTxt(r) ? "off" : ""}"><div class="ds-l">${hmJ(r.start_at)} ${esc(r.store)} ${esc(courseTxt(r))}${offTxt(r) ? "" : `<div class="ds-sub">お客さまから：${esc(payTxt(r))}</div>`}</div>
+  const rows = rs.map(r => `<div class="ds-r ${offTxt(r) ? "off" : "tapr"}"${offTxt(r) ? "" : ` onclick="openRes('${r.id}')"`}><div class="ds-l">${hmJ(r.start_at)} ${esc(r.store)} ${esc(courseTxt(r))}${offTxt(r) ? "" : `<span class="ds-go">▶ 予約</span><div class="ds-sub">お客さまから：${esc(payTxt(r))}</div>`}</div>
       <b>${offTxt(r) || (r.back == null ? "—" : yen(r.back))}</b></div>`).join("");
   return `<div class="ds"><div class="ds-h"><div>精算　${md(s)}</div><b>${esc(NAME)}さん</b><span class="ds-tag">見込み</span></div>
     <div class="ds-b">${rows || `<div class="muted" style="padding:6px 0">まだ予約はありません（予約が入ると、ここに行がふえます）</div>`}
@@ -588,7 +643,7 @@ async function doSearch(){
 function render(){
   const segs = [["shift", "📅 シフト"], ["pay", "💴 報酬・予約"]];   // 2026/12/9：報酬と予約を1つに（精算表と予約を見くらべやすく）
   const top = `<div class="seg">${segs.map(([k, l]) => `<button class="${seg === k || (seg === "back" && k === "pay") ? "on" : ""}" onclick="setSeg('${k}')">${l}</button>`).join("")}</div>`;
-  if(seg === "back"){ $("view").innerHTML = top + backHtml(); return; }
+  if(seg === "back"){ $("view").innerHTML = top + backHtml(); paintPop(); return; }
   const days = Object.keys(D.weeks).length ? Array.from({ length: daysIn(Y, M) }, (_, i) => ymd(Y, M, i + 1)).filter(s => shiftOf(s)).length : 0;
   const paid = Object.values(D.settles).reduce((a, x) => a + (Number(x.take_home) || 0), 0);
   const wait = [...new Set(D.res.filter(r => !OFF[r.status] && !D.settles[r.biz_date] && r.biz_date >= APP_START).map(r => r.biz_date))].length;
@@ -597,12 +652,15 @@ function render(){
             : `<div class="sum-bar"><div>${M}月のお給料（確定分）<b>${yen(paid)}</b></div><div>まだの日<b>${wait}日</b></div><div>予約<b>${cnt}件</b></div></div>` + unsHtml()
               + `<button class="btn sky full" style="margin-bottom:10px" onclick="openSearch()">🔍 お客さんメモをさがす</button>`;
   // 💴 報酬・予約：その日の精算表（確定 or 見込み）のすぐ下に、その日の予約（お客さまからもらう金額・メモ）
-  const detail = seg === "shift" ? shiftDetail(sel) : payDetail(sel) + resDetail(sel);
+  // 12/10 店長：予約は小窓で（カレンダーの日付・精算の「▶ 予約」）。下は精算明細と「この日の予約を見る」ボタン
+  const nRes = resOf(sel).length;
+  const detail = seg === "shift" ? shiftDetail(sel) : payDetail(sel) + (nRes ? `<button class="btn pink full" style="margin-bottom:12px" onclick="openDay('${sel}')">📖 ${md(sel)}の予約を見る（${resOf(sel).filter(r => !OFF[r.status]).length}件）</button>` : resDetail(sel));
   const extra = seg === "pay" ? `<button class="btn soft full" style="margin-bottom:12px" onclick="openBack()">💗 わたしのバック表・条件を見る</button>` : "";
   // 書きかけのメモは、描きなおしても消えないように
   const keep = {}; document.querySelectorAll("textarea[id^=memo-]").forEach(t => { keep[t.id] = t.value; });
-  $("view").innerHTML = top + sum + calHtml() + `<div class="hint">日付をタップすると、下に出ます</div><div id="detail">${detail}</div>` + extra;
+  $("view").innerHTML = top + sum + calHtml() + `<div class="hint">${seg === "pay" ? "日付をタップすると、予約が小窓で開きます（精算明細は下）" : "日付をタップすると、下に出ます"}</div><div id="detail">${detail}</div>` + extra;
   Object.keys(keep).forEach(id => { const t = $(id); if(t) t.value = keep[id]; });
+  paintPop();
 }
 boot();
 </script>
