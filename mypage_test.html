@@ -204,7 +204,7 @@ async function loadMonth(){
     const h = home.data || {};
     if(h.error === "not_allowed"){ $("view").innerHTML = `<div class="err">この画面は、まだ使えません（テスト中のキャストだけ）。「いつもの画面」にもどってください。</div>`; return; }
     if(h.error) throw new Error(h.error);
-    D.res = h.reservations || [];
+    D.res = (h.reservations || []).filter(r => !["cancel", "tobi", "flowed"].includes(r.status));   // 12/10 店長：キャンセル・流れた・トビは出さない（SQL 1024 でも出さない）
     D.settles = {}; (h.settles || []).forEach(x => { D.settles[x.biz_date] = x; });
     D.memos = h.memos || {};
     D.uns = (h.uns && h.uns.list) || [];
@@ -356,12 +356,21 @@ function wishHtml(r){
   return w(r.af, "AF") + w(r.raf, "逆AF");
 }
 // 📞 お客さんからの確認（前日の確認電話・1時間前の確認）がきたか（2026/12/10 店長）。キャンセル・終了などは出さない
+// 12/10 店長：状態はぜんぶ、やわらかい言い方で出す（キャンセル・流れた・トビはアプリに出さない＝SQL 1024）
+const SOFT = {
+  pre_call: ["📞", "お客さまからの前日の確認を待っています"], pre_mail: ["✉️", "お客さまからの前日の確認を待っています"],
+  hour_call: ["✅", "前日の確認OK　⏰ 1時間前の確認を待っています"], hour_mail: ["✅", "前日の確認OK　⏰ 1時間前の確認を待っています"],
+  moving: ["🚃", "移動中"], arrive_call: ["📍", "到着の連絡をいただきました"],
+  wait_guest: ["🏨", "お客さまの入室を待っています"], wait_cast: ["🏨", "入室をお願いします"],
+  working: ["💗", "お仕事中"], done: ["🌸", "終了・おつかれさまでした"],
+  wait_cast_reply: ["💬", "お店があなたのお返事を待っています"], wait_guest_reply: ["⏳", "お客さまのお返事を待っています"],
+  wait_foreign_call: ["⏳", "お客さまからのご連絡を待っています"], checking: ["🔍", "お店で確認しています"], wait_hotel: ["🏨", "ホテルの確認を待っています"]
+};
 function callRow(r){
-  if(OFF[r.status] || ["done", "working"].includes(r.status)) return "";
-  const t = ["pre_call", "pre_mail"].includes(r.status) ? `<b style="color:#C2185B">📞 前日の確認：まだ来ていません</b>`
-    : ["hour_call", "hour_mail"].includes(r.status) ? `✅ 前日の確認：OK　<span class="muted">⏰ 1時間前の確認：まだ</span>`
-    : ["checking", "wait_cast_reply", "wait_guest_reply", "wait_foreign_call", "wait_hotel"].includes(r.status) ? "" : `✅ お客さんの確認：OK`;
-  return t ? `<div class="kv"><span>確認</span><span>${t}</span></div>` : "";
+  if(OFF[r.status]) return "";
+  const s = SOFT[r.status] || ["✅", "お客さまの確認OK"];
+  const hot = ["pre_call", "pre_mail", "wait_cast_reply"].includes(r.status);
+  return `<div class="kv"><span>状態</span><span>${hot ? `<b style="color:#C2185B">${s[0]} ${esc(s[1])}</b>` : `${s[0]} ${esc(s[1])}`}</span></div>`;
 }
 function resCard(r){
   const off = OFF[r.status], k = String(r.id), m = D.memos[k] || { tags: [], body: "" };
