@@ -62,7 +62,7 @@
   .res .kv{font-size:13px;margin-top:4px;display:flex;gap:6px;}
   .res .kv span:first-child{color:var(--text2);flex:0 0 72px;}
   .wish{display:inline-block;font-weight:800;font-size:13px;border-radius:8px;padding:1px 8px;margin-right:4px;}
-  .wish.yes{background:#FFE0EC;color:#C2185B;} .wish.no{background:var(--rest);color:var(--text2);} .wish.ask{background:#FFF3C4;color:#8A6100;}
+  .wish.yes{background:none;color:#C2185B;padding:0;} .wish.no{background:var(--rest);color:var(--text2);} .wish.ask{background:#FFF3C4;color:#8A6100;}
   .memo-box{margin-top:8px;background:#FAF7FF;border-radius:10px;padding:8px;}
   .memo-box textarea{width:100%;min-height:64px;border:1px solid var(--lavender);border-radius:8px;padding:6px;font-family:inherit;font-size:14px;}
   .memo-box .tags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;}
@@ -296,21 +296,32 @@ const FREE = { free: "フリー", special_free: "特別フリー", event_free: "
 const VISIT = { new: "新規", repeat: "店リピ", honshi: "💗本指名" };
 const PAY = { cash: "現金", card: "カード", card_paid: "カード（決済ずみ）" };
 function wishHtml(r){
-  const w = (v, l) => v === "yes" ? `<span class="wish yes">${l} 希望</span>` : v === "no" ? `<span class="wish no">${l} なし</span>` : "";
+  const w = (v, l) => v === "yes" ? `<span class="wish yes">${l} 希望</span>` : "";   // 12/10 店長：「なし」は出さない・希望だけ
   if(r.af === "ask" || r.raf === "ask") return `<span class="wish ask">🤝 AF・逆AF：キャストと相談</span>`;   // 2026/11/28 店長：受付で「キャストと相談」を選んだとき
   return w(r.af, "AF") + w(r.raf, "逆AF");
+}
+// 📞 お客さんからの確認（前日の確認電話・1時間前の確認）がきたか（2026/12/10 店長）。キャンセル・終了などは出さない
+function callRow(r){
+  if(OFF[r.status] || ["done", "working"].includes(r.status)) return "";
+  const t = ["pre_call", "pre_mail"].includes(r.status) ? `<b style="color:#C2185B">📞 前日の確認：まだ来ていません</b>`
+    : ["hour_call", "hour_mail"].includes(r.status) ? `✅ 前日の確認：OK　<span class="muted">⏰ 1時間前の確認：まだ</span>`
+    : ["checking", "wait_cast_reply", "wait_guest_reply", "wait_foreign_call", "wait_hotel"].includes(r.status) ? "" : `✅ お客さんの確認：OK`;
+  return t ? `<div class="kv"><span>確認</span><span>${t}</span></div>` : "";
 }
 function resCard(r){
   const off = OFF[r.status], k = String(r.id), m = D.memos[k] || { tags: [], body: "" };
   const course = `${esc(r.course)}${/^\d+$/.test(r.course) ? "分" : ""}${FREE[r.free] ? "（" + FREE[r.free] + "）" : ""}${r.ext ? "＋延長" + r.ext * 30 + "分" : ""}${r.date ? "＋デート" + r.date * 30 + "分" : ""}`;
   const opTxt = o => esc(String(o.label || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").trim()) + (o.qty > 1 ? "×" + o.qty : "") + (o.memo ? "（" + esc(o.memo) + "）" : "");
-  const bk = (r.options || []).filter(o => o.back).map(opTxt).join("・"), nb = (r.options || []).filter(o => !o.back).map(opTxt).join("・");
+  // 12/10 店長：AF・逆AF は「希望プレイ」に出すので、オプションの欄には出さない（重なるので）
+  const wishOp = o => { const l = String(o.label || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\s]/gu, ""); return (l === "AF" && r.af === "yes") || (l === "逆AF" && r.raf === "yes"); };
+  const ops = (r.options || []).filter(o => !wishOp(o)), bk = ops.filter(o => o.back).map(opTxt).join("・"), nb = ops.filter(o => !o.back).map(opTxt).join("・");
   const wish = wishHtml(r);
   const hOpen = D.histOpen[k], H = D.hist[k];
   return `<div class="res ${off ? "off" : ""}"><div class="t">${hmJ(r.start_at)}〜${hmJ(r.end_at)}　${course} ${off ? `<span class="badge off">${off}</span>` : ""}</div>
     <div class="kv"><span>お店</span><span>${esc(r.store)}${r.dummy_name ? "（「" + esc(r.dummy_name) + "」で受けています）" : ""}</span></div>
     <div class="kv"><span>お客さん</span><span>${esc(r.name || "お客")} さま　${VISIT[r.visit] || ""}</span></div>
     <div class="kv"><span>場所</span><span>${esc([r.area, r.address].filter(Boolean).join(" "))}</span></div>
+    ${callRow(r)}
     ${wish || r.play ? `<div class="kv"><span>希望プレイ</span><span>${wish}${r.play ? `<div>${esc(r.play)}</div>` : ""}</span></div>` : ""}
     <div class="kv"><span>バック有OP</span><span>${bk || "なし"}</span></div>
     <div class="kv"><span>バック無OP</span><span>${nb || "なし"}</span></div>
