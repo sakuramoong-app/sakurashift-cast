@@ -655,10 +655,11 @@ function render(){
   // 12/10 店長：予約は小窓で（カレンダーの日付・精算の「▶ 予約」）。下は精算明細と「この日の予約を見る」ボタン
   const nRes = resOf(sel).length;
   const detail = seg === "shift" ? shiftDetail(sel) : payDetail(sel) + (nRes ? `<button class="btn pink full" style="margin-bottom:12px" onclick="openDay('${sel}')">📖 ${md(sel)}の予約を見る（${resOf(sel).filter(r => !OFF[r.status]).length}件）</button>` : resDetail(sel));
-  const extra = seg === "pay" ? `<button class="btn soft full" style="margin-bottom:12px" onclick="openBack()">💗 わたしのバック表・条件を見る</button>` : "";
+  // 12/10 店長：バック表のボタンは、精算明細のすぐ上に
+  const backBtn = seg === "pay" ? `<button class="btn soft full" style="margin-bottom:10px" onclick="openBack()">💗 わたしのバック表・条件を見る</button>` : "";
   // 書きかけのメモは、描きなおしても消えないように
   const keep = {}; document.querySelectorAll("textarea[id^=memo-]").forEach(t => { keep[t.id] = t.value; });
-  $("view").innerHTML = top + sum + calHtml() + `<div class="hint">${seg === "pay" ? "日付をタップすると、予約が小窓で開きます（精算明細は下）" : "日付をタップすると、下に出ます"}</div><div id="detail">${detail}</div>` + extra;
+  $("view").innerHTML = top + sum + calHtml() + `<div class="hint">${seg === "pay" ? "日付をタップすると、予約が小窓で開きます（精算明細は下）" : "日付をタップすると、下に出ます"}</div><div id="detail">${backBtn}${detail}</div>`;
   Object.keys(keep).forEach(id => { const t = $(id); if(t) t.value = keep[id]; });
   paintPop();
 }
