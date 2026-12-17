@@ -4553,7 +4553,9 @@ if(logoutBtn)logoutBtn.addEventListener('click',()=>{
 
 // ★ 自動ログアウト（60分無操作で即ログアウト）
 (function(){
-  const IDLE_LIMIT = 60 * 60 * 1000; // 60分
+  // 12/17 店長：ムムだけ（アプリのテスト中）は 24時間に。ほかの子は60分のまま
+  const _idleName = String(sessionStorage.getItem("castName") || new URLSearchParams(location.search).get("name") || "").replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+  const IDLE_LIMIT = _idleName.indexOf("ムム") >= 0 ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
   let idleTimer = null;
   function resetIdle(){
     if(idleTimer) clearTimeout(idleTimer);
