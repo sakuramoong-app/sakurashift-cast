@@ -61,6 +61,7 @@
   .res .t{font-weight:800;font-size:15px;}
   .res .kv{font-size:13px;margin-top:4px;display:flex;gap:6px;}
   .res .kv span:first-child{color:var(--text2);flex:0 0 72px;}
+  .res .lmsg{margin-top:8px;font-size:13px;border:1px dashed var(--line,#ddd);border-radius:10px;padding:6px 10px} .res .lmsg summary{cursor:pointer;font-weight:700} .res .lmsg div{white-space:pre-wrap;margin-top:6px;line-height:1.6}   /* 12/18 店長：LINEの予約の詳細をそのまま */
   .wish{display:inline-block;font-weight:800;font-size:13px;border-radius:8px;padding:1px 8px;margin-right:4px;}
   .wish.yes{background:none;color:#C2185B;padding:0;} .wish.no{background:var(--rest);color:var(--text2);} .wish.ask{background:#FFF3C4;color:#8A6100;}
   .memo-box{margin-top:8px;background:#FAF7FF;border-radius:10px;padding:8px;}
@@ -392,6 +393,7 @@ function resCard(r){
     ${r.cast_note ? `<div class="kv"><span>特記事項</span><span style="white-space:pre-wrap">${esc(r.cast_note)}</span></div>` : ""}
     <div class="kv"><span>お支払い</span><span>${r.payment === "cash" && !(Number(r.card_total) > 0) ? "料金総額 " + yen(r.total) + "（最初にいただく）" : r.payment ? esc(payTxt(r)) : ""}</span></div>
     ${off || r.back == null ? "" : `<div class="kv"><span>報酬</span><span><b>${yen(r.back)}</b>（OPこみ）</span></div>`}
+    ${r.cast_msg ? `<details class="lmsg" open><summary>📄 お店からの予約の詳細（LINEと同じ文）</summary><div>${esc(r.cast_msg)}</div></details>` : ""}
     ${r.history ? `<button class="btn sky full" style="margin-top:8px" onclick="toggleHist('${k}')">${hOpen ? "▲ とじる" : "📖 このお客さんとの前の利用・メモを見る"}</button>
       ${hOpen ? `<div class="hist">${!H ? "読みこみ中…" : histHtml(H)}</div>` : ""}` : ""}
     ${off ? "" : `<div class="memo-box"><div style="font-size:13px;font-weight:700">📝 お客さんメモ <span class="muted">（お店にも届きます・ほかのキャストには見えません）</span></div>
