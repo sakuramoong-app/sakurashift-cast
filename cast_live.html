@@ -418,6 +418,8 @@
       </div>
       <button class="email-reg-btn" id="fbSend" onclick="sendFeedback()">送る</button>
       <div id="fbMsg" style="margin-top:8px;font-size:13px;font-weight:800;"></div>
+      <!-- 💬 12/23 店長：店長・社長からのアンサー（キャストの意見への返事だけ・SQL 1094） -->
+      <div id="fbAns" style="display:none;margin-top:14px"></div>
     </div>
   </div>
 </div>
@@ -4662,6 +4664,31 @@ async function sendFeedback(){
   btn.disabled=false;
 }
 
+// 💬 12/23 店長：意見箱のアンサー。キャストの意見への返事だけ出す（👤 あなたへ＝本人だけ／📣 みんなへ＝キャスト全員・名前は出ない）SQL 1094
+let fbAnsTry=0;
+async function loadFbAnswers(){
+  const el=document.getElementById('fbAns'); if(!el) return;
+  if(!(window.ShiftDB&&ShiftDB.client)){ if(++fbAnsTry<8) setTimeout(loadFbAnswers,1500); return; }
+  try{
+    const { data, error }=await ShiftDB.client.rpc('fb_cast_answers');
+    if(error||!data||data.error){ if(++fbAnsTry<8) setTimeout(loadFbAnswers,2000); return; }
+    paintFbAnswers(data.answers||[]);
+  }catch(e){ if(++fbAnsTry<8) setTimeout(loadFbAnswers,2000); }
+}
+function paintFbAnswers(list){
+  const el=document.getElementById('fbAns'); if(!el) return;
+  if(!list.length){ el.style.display='none'; el.innerHTML=''; return; }
+  const wk=Date.now()-7*864e5, d=s=>{ const t=new Date(s); return isNaN(t)?'':(t.getMonth()+1)+'/'+t.getDate(); };
+  const one=a=>`<div style="background:#F4FBF7;border:1.5px solid #CDEBDA;border-radius:12px;padding:8px 12px;margin-top:6px;font-size:13px">
+      <div style="font-size:11.5px;font-weight:800;color:#2c7a55">${new Date(a.answeredAt).getTime()>wk?'🆕 ':''}${esc(a.from)}から（${a.scope==='one'?'👤 あなたへ':'📣 キャストみんなへ'}）${esc(d(a.answeredAt))}</div>
+      ${a.body?`<div style="font-size:12px;color:#8a8a8a;margin-top:4px;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${a.mine?'あなたの意見':'意見'}：${esc(a.body)}</div>`:''}
+      <div style="white-space:pre-wrap;word-break:break-word;margin-top:4px;color:var(--text)">${esc(a.answer)}</div></div>`;
+  el.innerHTML=`<div style="font-size:14px;font-weight:800;color:var(--pink-deep)">💬 店長からのアンサー</div>`
+    +list.slice(0,3).map(one).join('')
+    +(list.length>3?`<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:var(--pink-deep)">前のアンサーも見る（${list.length-3}件）</summary>${list.slice(3).map(one).join('')}</details>`:'');
+  el.style.display='';
+}
+setTimeout(loadFbAnswers,2500);
 // 起動（URLパラメータのキャスト名を使用）
 CastApp.init(_castNameFromUrl);
 
