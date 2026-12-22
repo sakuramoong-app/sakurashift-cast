@@ -62,6 +62,7 @@
   .res .kv{font-size:13px;margin-top:4px;display:flex;gap:6px;}
   .res .kv span:first-child{color:var(--text2);flex:0 0 72px;}
   .res .lmsg{margin-top:8px;font-size:13px;border:1px dashed var(--line,#ddd);border-radius:10px;padding:6px 10px} .res .lmsg summary{cursor:pointer;font-weight:700} .res .lmsg div{white-space:pre-wrap;margin-top:6px;line-height:1.6}   /* 12/18 店長：LINEの予約の詳細をそのまま */
+  .res .maplink{display:inline-block;margin-top:4px;padding:3px 10px;border-radius:999px;background:#E8F0FF;color:#1d4fbf;font-weight:700;text-decoration:none}
   .wish{display:inline-block;font-weight:800;font-size:13px;border-radius:8px;padding:1px 8px;margin-right:4px;}
   .wish.yes{background:none;color:#C2185B;padding:0;} .wish.no{background:var(--rest);color:var(--text2);} .wish.ask{background:#FFF3C4;color:#8A6100;}
   .memo-box{margin-top:8px;background:#FAF7FF;border-radius:10px;padding:8px;}
@@ -373,6 +374,8 @@ function callRow(r){
   const hot = ["pre_call", "pre_mail", "wait_cast_reply"].includes(r.status);
   return `<div class="kv"><span>状態</span><span>${hot ? `<b style="color:#C2185B">${s[0]} ${esc(s[1])}</b>` : `${s[0]} ${esc(s[1])}`}</span></div>`;
 }
+// 📍 ホテルの地図：お店から送った文の【地図】の行のURL（12/22 店長：上の「場所」から飛べるように。LINEの文はたたむ）
+function mapUrlOf(r){ const m = String(r.cast_msg || "").match(/【地図】\s*(https:\/\/\S+)/); return m ? m[1] : ""; }
 function resCard(r){
   const off = OFF[r.status], k = String(r.id), m = D.memos[k] || { tags: [], body: "" };
   const course = `${esc(r.course)}${/^\d+$/.test(r.course) ? "分" : ""}${FREE[r.free] ? "（" + FREE[r.free] + "）" : ""}${r.ext ? "＋延長" + r.ext * 30 + "分" : ""}${r.date ? "＋デート" + r.date * 30 + "分" : ""}`;
@@ -385,7 +388,7 @@ function resCard(r){
   return `<div class="res ${off ? "off" : ""}"><div class="t">${hmJ(r.start_at)}〜${hmJ(r.end_at)}　${course} ${off ? `<span class="badge off">${off}</span>` : ""}</div>
     <div class="kv"><span>お店</span><span>${esc(r.store)}${r.dummy_name ? "（「" + esc(r.dummy_name) + "」で受けています）" : ""}</span></div>
     <div class="kv"><span>お客さん</span><span>${esc(r.name || "お客")} さま　${VISIT[r.visit] || ""}</span></div>
-    <div class="kv"><span>場所</span><span>${esc([r.area, r.address].filter(Boolean).join(" "))}</span></div>
+    <div class="kv"><span>場所</span><span>${esc([r.area, r.address].filter(Boolean).join(" "))}${mapUrlOf(r) ? `<div><a class="maplink" href="${esc(mapUrlOf(r))}" target="_blank" rel="noopener">📍 地図をひらく</a></div>` : ""}</span></div>
     ${callRow(r)}
     ${wish || r.play ? `<div class="kv"><span>希望プレイ</span><span>${wish}${r.play ? `<div>${esc(r.play)}</div>` : ""}</span></div>` : ""}
     <div class="kv"><span>バック有OP</span><span>${bk || "なし"}</span></div>
@@ -393,7 +396,7 @@ function resCard(r){
     ${r.cast_note ? `<div class="kv"><span>特記事項</span><span style="white-space:pre-wrap">${esc(r.cast_note)}</span></div>` : ""}
     <div class="kv"><span>お支払い</span><span>${r.payment === "cash" && !(Number(r.card_total) > 0) ? "料金総額 " + yen(r.total) + "（最初にいただく）" : r.payment ? esc(payTxt(r)) : ""}</span></div>
     ${off || r.back == null ? "" : `<div class="kv"><span>報酬</span><span><b>${yen(r.back)}</b>（OPこみ）</span></div>`}
-    ${r.cast_msg ? `<details class="lmsg" open><summary>📄 お店からの予約の詳細（LINEと同じ文）</summary><div>${esc(r.cast_msg)}</div></details>` : ""}
+    ${r.cast_msg ? `<details class="lmsg"><summary>📄 LINEと同じ文（コピーしたいときだけ開く）</summary><div>${esc(r.cast_msg)}</div></details>` : ""}
     ${r.history ? `<button class="btn sky full" style="margin-top:8px" onclick="toggleHist('${k}')">${hOpen ? "▲ とじる" : "📖 このお客さんとの前の利用・メモを見る"}</button>
       ${hOpen ? `<div class="hist">${!H ? "読みこみ中…" : histHtml(H)}</div>` : ""}` : ""}
     ${off ? "" : `<div class="memo-box"><div style="font-size:13px;font-weight:700">📝 お客さんメモ <span class="muted">（お店にも届きます・ほかのキャストには見えません）</span></div>

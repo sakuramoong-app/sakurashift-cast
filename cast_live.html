@@ -409,6 +409,9 @@
       </div>
       <div id="fbKinds" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;"></div>
       <textarea id="fbBody" maxlength="2000" placeholder="例：〇〇を押すと、△△になって進めません" style="width:100%;min-height:110px;padding:10px 12px;border-radius:14px;border:2px solid #FFE0EC;font-family:inherit;font-size:14px;color:var(--text);background:#FFF8FC;resize:vertical;"></textarea>
+      <!-- 📷 12/22 店長：キャストの意見箱にも画像（3枚まで・スクショなど） -->
+      <div id="fbImgs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+      <button type="button" id="fbPick" onclick="fbPickImg()" style="margin-top:6px;border:1.5px dashed #FFC2D1;background:#fff;color:var(--pink-deep);border-radius:12px;padding:7px 12px;font-weight:800;font-family:inherit;cursor:pointer">📷 画像を足す（3枚まで・スクショなど）</button>
       <div style="display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:13px;font-weight:700;">
         <label><input type="radio" name="fbName" value="" checked> 名前を出さない</label>
         <label><input type="radio" name="fbName" value="me"> 名前を出す</label>
@@ -4606,17 +4609,46 @@ function renderFbKinds(){
   el.innerHTML=FB_KINDS.map(k=>`<button type="button" onclick="fbKind='${k[0]}';renderFbKinds()" style="border:2px solid ${fbKind===k[0]?'var(--pink-deep)':'#FFE0EC'};background:${fbKind===k[0]?'var(--pink-deep)':'#fff'};color:${fbKind===k[0]?'#fff':'var(--text2)'};border-radius:99px;padding:6px 12px;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">${k[1]}</button>`).join('');
 }
 renderFbKinds();
+// 📷 12/22 店長：画像（公開しない置き場 fb-photos の cast/ の中・SQL 1092）。送るときに文の最後へ「[画像] 名前」の行で入れる（内勤の意見箱と同じ）
+const FB_MAX=3; let fbImgs=[];
+function fbShrink(file){
+  return new Promise((res,rej)=>{ const img=new Image(), url=URL.createObjectURL(file);
+    img.onload=()=>{ const k=Math.min(1,1600/Math.max(img.width,img.height)), c=document.createElement('canvas'); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); c.toBlob(b=>b?res(b):rej(new Error('画像にできませんでした')),'image/jpeg',0.88); };
+    img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('この画像は読めませんでした')); }; img.src=url; });
+}
+function fbPickImg(){ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.multiple=true; inp.onchange=()=>fbAddImg(inp.files); inp.click(); }
+async function fbAddImg(files){
+  const msg=document.getElementById('fbMsg'), say=(t,ok)=>{ msg.textContent=t; msg.style.color=ok?'#2f9e6e':'#E05260'; };
+  files=[...files].slice(0,FB_MAX-fbImgs.length); if(!files.length) return say('画像は'+FB_MAX+'枚までです');
+  say('画像を入れています…',true);
+  try{
+    for(const f of files){
+      const b=await fbShrink(f), path='cast/'+new Date().toISOString().slice(0,7)+'/'+Date.now()+'_'+Math.random().toString(36).slice(2,10)+'.jpg';
+      const up=await ShiftDB.client.storage.from('fb-photos').upload(path,b,{ contentType:'image/jpeg', upsert:false });
+      if(up.error) throw new Error(up.error.message);
+      fbImgs.push({ path, url:URL.createObjectURL(b) });
+    }
+    say('',true);
+  }catch(e){ say('画像を入れられませんでした：'+(e.message||e)); }
+  fbPaintImg();
+}
+function fbPaintImg(){
+  document.getElementById('fbImgs').innerHTML=fbImgs.map((x,i)=>`<span style="position:relative"><img src="${x.url}" alt="" style="width:84px;height:64px;object-fit:cover;border-radius:8px;border:1.5px solid #FFC2D1">
+    <button type="button" onclick="fbImgs.splice(${i},1);fbPaintImg()" title="この画像を外す" style="position:absolute;top:-6px;right:-6px;border:none;border-radius:99px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);width:22px;height:22px;font-size:11px;padding:0">✖</button></span>`).join('');
+  document.getElementById('fbPick').style.display=fbImgs.length>=FB_MAX?'none':'';
+}
 async function sendFeedback(){
   const msg=document.getElementById('fbMsg');
   const say=(t,ok)=>{ msg.textContent=t; msg.style.color=ok?'#2f9e6e':'#E05260'; };
   const body=(document.getElementById('fbBody').value||'').trim();
   if(!fbKind) return say('「うまく動かない／こうしてほしい／そのほか」を選んでください');
-  if(!body) return say('内容を書いてください');
+  if(!body && !fbImgs.length) return say('内容を書いてください');
   if(FB_BAD.test(body)) return say('人を傷つける言葉が入っているため送れません。言い方を変えてください。');
   const named=document.querySelector('input[name=fbName]:checked').value==='me';
   const btn=document.getElementById('fbSend'); btn.disabled=true; say('送っています…',true);
   try{
-    const { data, error }=await ShiftDB.client.rpc('fb_submit',{ p_kind:fbKind, p_app:'サクラシフト（キャスト）', p_body:body, p_name:named?'me':'' });
+    const { data, error }=await ShiftDB.client.rpc('fb_submit',{ p_kind:fbKind, p_app:'サクラシフト（キャスト）', p_body:[body||'（画像）'].concat(fbImgs.map(x=>'[画像] '+x.path)).join('\n'), p_name:named?'me':'' });
     if(error) throw error;
     if(data&&data.error){
       const M={ unauthorized:'ログインが切れています。もう一度ログインしてから送ってください。', bad_words:'人を傷つける言葉が入っているため送れません。言い方を変えてください。',
@@ -4624,7 +4656,7 @@ async function sendFeedback(){
       say(M[data.error]||('送れませんでした：'+data.error));
     } else {
       say('送りました。ありがとうございます！',true);
-      document.getElementById('fbBody').value=''; fbKind=''; renderFbKinds();
+      document.getElementById('fbBody').value=''; fbKind=''; renderFbKinds(); fbImgs=[]; fbPaintImg();
     }
   }catch(e){ say('送れませんでした（通信エラー）。もう一度お試しください。'); }
   btn.disabled=false;
